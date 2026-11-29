@@ -1,0 +1,42 @@
+services:
+  he-desk:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: he-desk:local
+    container_name: he-desk
+    restart: unless-stopped
+    ports:
+      - "${HEDESK_PORT:-8020}:8020"
+    environment:
+      HEDESK_BIND: "0.0.0.0:8020"
+      HEDESK_DATA_DIR: "/app/data"
+      HEDESK_STATIC_DIR: "/app/static"
+      HEDESK_COOKIE_SECURE: "${HEDESK_COOKIE_SECURE:-false}"
+      HEDESK_ADMIN_USERNAME: "${HEDESK_ADMIN_USERNAME:-admin}"
+      HEDESK_ADMIN_PASSWORD: "${HEDESK_ADMIN_PASSWORD:-}"
+      HEDESK_HE_MANAGER_URL: "${HEDESK_HE_MANAGER_URL:-http://he-manager:8010}"
+      HEDESK_MANGAFINDER_URL: "${HEDESK_MANGAFINDER_URL:-http://mangafinder:8000}"
+      HEDESK_HE_MANAGER_PUBLIC_URL: "${HEDESK_HE_MANAGER_PUBLIC_URL:-http://192.168.0.101:8011}"
+      HEDESK_MANGAFINDER_PUBLIC_URL: "${HEDESK_MANGAFINDER_PUBLIC_URL:-http://192.168.0.101:8000}"
+      HEDESK_HE_MANAGER_USERNAME: "${HEDESK_HE_MANAGER_USERNAME:-}"
+      HEDESK_HE_MANAGER_PASSWORD: "${HEDESK_HE_MANAGER_PASSWORD:-}"
+      HEDESK_MANGAFINDER_ADMIN_PASSWORD: "${HEDESK_MANGAFINDER_ADMIN_PASSWORD:-}"
+      HEDESK_WEBHOOK_SECRET: "${HEDESK_WEBHOOK_SECRET:-}"
+      TZ: "${TZ:-Asia/Shanghai}"
+    volumes:
+      - ./data:/app/data
+    networks:
+      - default
+      - he_network
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8020/api/v1/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+networks:
+  he_network:
+    external: true
+    name: ${HEDESK_HE_NETWORK:-he-manager_default}
