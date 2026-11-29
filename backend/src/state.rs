@@ -7,8 +7,22 @@ use crate::{
 };
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
+use serde::Serialize;
 use sqlx::SqlitePool;
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
+use tokio::sync::Mutex;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct StackJob {
+    pub id: String,
+    pub stack_name: String,
+    pub action: String,
+    pub status: String,
+    pub output: String,
+    pub exit_code: Option<i32>,
+    pub started_at: String,
+    pub finished_at: Option<String>,
+}
 
 #[derive(Clone)]
 pub struct AppState {
@@ -18,6 +32,8 @@ pub struct AppState {
     pub mf: Arc<MangaFinderAdapter>,
     pub sync: Arc<SyncCoordinator>,
     pub throttle: Arc<LoginThrottle>,
+    pub stack_jobs: Arc<Mutex<HashMap<String, StackJob>>>,
+    pub cpu_sample: Arc<Mutex<Option<(u64, u64)>>>,
 }
 
 impl FromRequestParts<AppState> for AuthUser {

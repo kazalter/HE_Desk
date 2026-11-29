@@ -4,15 +4,28 @@ import { RouterLink } from 'vue-router'
 import {
   AlertTriangle,
   Calendar,
+  Cpu,
   ExternalLink,
   Film,
+  HardDrive,
   Image as ImageIcon,
+  MemoryStick,
   Play,
   Radio,
+  RotateCcw,
+  Server,
   Sparkles,
 } from 'lucide-vue-next'
-import { api, type DiscoveryItem, type HomeResponse, type IngestItem } from '../api/client'
+import {
+  api,
+  type DiscoveryItem,
+  type HomeResponse,
+  type IngestItem,
+  type NavServiceItem,
+  type SystemMetricsResponse,
+} from '../api/client'
 import EvidenceDrawer, { type DrawerPayload } from '../components/EvidenceDrawer.vue'
+import ServiceIcon from '../components/ServiceIcon.vue'
 import WorkCard from '../components/WorkCard.vue'
 import WorkEditDrawer, { type EditDrawerPayload } from '../components/WorkEditDrawer.vue'
 import { useAppStore } from '../stores/app'
@@ -20,17 +33,42 @@ import { useAppStore } from '../stores/app'
 const app = useAppStore()
 const loading = ref(true)
 const home = ref<HomeResponse | null>(null)
+const metrics = ref<SystemMetricsResponse | null>(null)
+const pinnedServices = ref<NavServiceItem[]>([])
 const drawerItem = ref<DrawerPayload | null>(null)
 const editItem = ref<EditDrawerPayload | null>(null)
 
 async function loadHome() {
   try {
-    home.value = await api.home()
+    const [h, m, s] = await Promise.all([
+      api.home(),
+      api.systemMetrics().catch(() => null),
+      api.servicesList().catch(() => ({ services: [], bookmarks: [] })),
+    ])
+    home.value = h
+    metrics.value = m
+    pinnedServices.value = (s.services || []).filter((x) => x.pinned)
   } catch (e: unknown) {
     app.notify(e instanceof Error ? e.message : '加载首页失败', 'error')
   } finally {
     loading.value = false
   }
+}
+
+async function restartPinnedContainer(svc: NavServiceItem) {
+  if (!svc.container_id) return
+  try {
+    await api.containerAction(svc.container_id, svc.live_status === 'running' ? 'restart' : 'start')
+    app.notify(`已操作 ${svc.name}`, 'success')
+    await loadHome()
+  } catch (e: unknown) {
+    app.notify(e instanceof Error ? e.message : '容器操作失败', 'error')
+  }
+}
+
+function formatGiB(bytes?: number) {
+  if (!bytes) return '0 GB'
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`
 }
 
 watch(
@@ -154,10 +192,10 @@ async function toggleFavorite(id: number, current: boolean) {
     <section class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-[#e5dfd3]">
       <div>
         <div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#c2593a]">
-          Personal Media Command Center
+          Master Control &amp; Media Feed
         </div>
         <h1 class="font-display text-2xl sm:text-3xl font-semibold text-[#1f1d19] tracking-tight mt-1">
-          今日工作台
+          总控工作台
         </h1>
       </div>
 
@@ -219,8 +257,98 @@ async function toggleFavorite(id: number, current: boolean) {
 
     <div v-if="loading" class="py-20 text-center text-sm text-[#847d72]">正在加载工作台简报...</div>
 
-    <!-- Main Asymmetric Briefing Workbench (2/3 Gallery + 1/3 Briefing Rail) -->
-    <div v-else-if="home" class="grid grid-cols-1 xl:grid-cols-12 gap-7 items-start">
+    <template v-else-if="home">
+      <!-- Host Telemetry & Pinned Service Launcher -->
+      <section class="space-y-3.5">
+        <div
+          v-if="metrics"
+          class="paper-card rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs tabular-nums"
+        >
+          <div class="flex flex-wrap items-center gap-4 sm:gap-6">
+            <span class="inline-flex items-center gap-1.5 text-[#544f46]">
+              <Cpu class="w-3.5 h-3.5 text-[#274338]" />
+              <span>CPU <strong class="text-[#1f1d19]">{{ metrics.cpu_percent }}%</strong></span>
+            </span>
+            <span class="inline-flex items-center gap-1.5 text-[#544f46]">
+              <MemoryStick class="w-3.5 h-3.5 text-[#274338]" />
+              <span>内存 <strong class="text-[#1f1d19]">{{ formatGiB(metrics.memory.used_bytes) }}</strong> / {{ formatGiB(metrics.memory.total_bytes) }} ({{ metrics.memory.percent }}%)</span>
+            </span>
+            <span class="inline-flex items-center gap-1.5 text-[#544f46]">
+              <HardDrive class="w-3.5 h-3.5 text-[#274338]" />
+              <span>磁盘 <strong class="text-[#1f1d19]">{{ formatGiB(metrics.disk.used_bytes) }}</strong> / {{ formatGiB(metrics.disk.total_bytes) }} ({{ metrics.disk.percent }}%)</span>
+            </span>
+          </div>
+
+          <RouterLink
+            to="/services?tab=stacks"
+            class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#e9f2ee] border border-[#c4ddd2] text-[#274338] font-medium hover:bg-[#dcebe4] transition-colors"
+          >
+            <Server class="w-3.5 h-3.5" />
+            <span>
+              容器 {{ metrics.docker.running }}/{{ metrics.docker.total }} 运行
+              <template v-if="metrics.docker.unhealthy > 0"> · {{ metrics.docker.unhealthy }} 异常</template>
+            </span>
+          </RouterLink>
+        </div>
+
+        <div v-if="pinnedServices.length" class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-[#847d72]">常用服务快启</span>
+            <RouterLink to="/services" class="text-xs text-[#274338] font-medium hover:underline">
+              管理全部服务与 Stacks →
+            </RouterLink>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div
+              v-for="svc in pinnedServices.slice(0, 6)"
+              :key="svc.id"
+              class="group paper-card paper-card-hover rounded-2xl p-3 flex items-center gap-2.5"
+            >
+              <a
+                :href="svc.url"
+                target="_blank"
+                class="flex items-center gap-2.5 min-w-0 flex-1"
+              >
+                <div class="w-9 h-9 rounded-xl bg-[#f1ede5] border border-[#e5dfd3] flex items-center justify-center shrink-0 overflow-hidden">
+                  <ServiceIcon :icon="svc.icon" :name="svc.name" />
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-1.5">
+                    <span
+                      class="w-2 h-2 rounded-full shrink-0"
+                      :class="
+                        svc.live_status === 'running'
+                          ? 'bg-[#2e7d5b]'
+                          : svc.live_status === 'unhealthy'
+                            ? 'bg-[#c2593a]'
+                            : svc.live_status === 'stopped'
+                              ? 'bg-[#c58b2a]'
+                              : 'bg-[#b5ada0]'
+                      "
+                    ></span>
+                    <span class="text-xs font-semibold text-[#1f1d19] truncate">{{ svc.name }}</span>
+                  </div>
+                  <div class="text-[11px] text-[#847d72] truncate mt-0.5">{{ svc.description || svc.group_name }}</div>
+                </div>
+              </a>
+
+              <button
+                v-if="svc.container_id && app.writes.docker_enabled"
+                @click.stop="restartPinnedContainer(svc)"
+                class="opacity-0 group-hover:opacity-100 p-1 rounded-lg bg-[#f7f5f0] hover:bg-[#e9f2ee] text-[#274338] border border-[#e5dfd3] transition-opacity cursor-pointer shrink-0"
+                :title="svc.live_status === 'running' ? '重启容器' : '启动容器'"
+              >
+                <RotateCcw v-if="svc.live_status === 'running'" class="w-3 h-3" />
+                <Play v-else class="w-3 h-3" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Main Asymmetric Briefing Workbench (2/3 Gallery + 1/3 Briefing Rail) -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-7 items-start">
       <!-- Left 2/3 Main Visual Gallery -->
       <div class="xl:col-span-8 space-y-8">
         <!-- Continue Reading / Watching -->
@@ -386,6 +514,32 @@ async function toggleFavorite(id: number, current: boolean) {
 
       <!-- Right 1/3 Briefing Rail -->
       <aside class="xl:col-span-4 space-y-5">
+        <!-- Container Health Alerts -->
+        <section
+          v-if="metrics && metrics.docker.alerts.length"
+          class="paper-card rounded-2xl p-4 border-[#e7d09c] bg-[#fffaf0] space-y-2.5 text-xs"
+        >
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-[#986317] flex items-center gap-1.5">
+              <AlertTriangle class="w-3.5 h-3.5" />
+              <span>容器提醒 ({{ metrics.docker.alerts.length }})</span>
+            </span>
+            <RouterLink to="/services?tab=stacks" class="text-[#274338] font-medium hover:underline">
+              Stacks 控制台 →
+            </RouterLink>
+          </div>
+          <div class="space-y-1.5">
+            <div
+              v-for="al in metrics.docker.alerts.slice(0, 4)"
+              :key="al.id"
+              class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-[#fffdfa] border border-[#e5dfd3]"
+            >
+              <span class="font-medium text-[#1f1d19] truncate">{{ al.name }}</span>
+              <span class="text-[11px] text-[#986317] shrink-0">{{ al.state }}</span>
+            </div>
+          </div>
+        </section>
+
         <!-- Upcoming Releases -->
         <section class="paper-card rounded-2xl p-5 space-y-3.5">
           <div class="flex items-center justify-between">
@@ -485,6 +639,7 @@ async function toggleFavorite(id: number, current: boolean) {
         </section>
       </aside>
     </div>
+    </template>
 
     <EvidenceDrawer :item="drawerItem" @close="drawerItem = null" @updated="loadHome" />
     <WorkEditDrawer :item="editItem" @close="editItem = null" @updated="loadHome" />

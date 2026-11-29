@@ -4,6 +4,13 @@ import { ExternalLink, FolderSearch, HardDrive, RefreshCw, ShieldAlert } from 'l
 import { api, type TasksOverviewResponse } from '../api/client'
 import { useAppStore } from '../stores/app'
 
+withDefaults(
+  defineProps<{
+    embedded?: boolean
+  }>(),
+  { embedded: false },
+)
+
 const app = useAppStore()
 const loading = ref(true)
 const data = ref<TasksOverviewResponse | null>(null)
@@ -68,7 +75,10 @@ async function triggerAutoSync(sourceType: string, sourceId: number) {
 
 <template>
   <div class="space-y-6">
-    <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-[#e5dfd3]">
+    <div
+      v-if="!embedded"
+      class="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-[#e5dfd3]"
+    >
       <div>
         <div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#c2593a]">
           Cross-Project Task Pipeline
@@ -87,6 +97,16 @@ async function triggerAutoSync(sourceType: string, sourceId: number) {
       >
         <RefreshCw class="w-3.5 h-3.5" />
         <span>刷新状态</span>
+      </button>
+    </div>
+
+    <div v-else class="flex justify-end">
+      <button
+        @click="loadTasks"
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#fffdfa] hover:bg-[#f1ede5] border border-[#dcd5c7] text-xs font-medium text-[#1f1d19] cursor-pointer"
+      >
+        <RefreshCw class="w-3.5 h-3.5" />
+        <span>刷新任务状态</span>
       </button>
     </div>
 

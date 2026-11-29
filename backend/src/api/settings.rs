@@ -45,7 +45,7 @@ pub async fn get_settings(
     State(state): State<AppState>,
 ) -> Result<impl IntoResponse, AppError> {
     let cfg = load_runtime_settings(&state.pool, &state.config).await?;
-    Ok(Json(cfg.to_public()))
+    Ok(Json(cfg.to_public(&state.config)))
 }
 
 pub async fn update_settings(
@@ -54,7 +54,7 @@ pub async fn update_settings(
     Json(payload): Json<UpdateSettingsPayload>,
 ) -> Result<impl IntoResponse, AppError> {
     let updated = save_runtime_settings(&state.pool, &state.config, payload).await?;
-    Ok(Json(updated.to_public()))
+    Ok(Json(updated.to_public(&state.config)))
 }
 
 pub async fn test_source(
@@ -70,6 +70,10 @@ pub async fn test_source(
         }
         "mangafinder" => {
             let res = state.mf.test_connection(&cfg).await?;
+            Ok(Json(res))
+        }
+        "docker" => {
+            let res = crate::api::stacks::test_docker_connection().await?;
             Ok(Json(res))
         }
         _ => Err(AppError::BadRequest(format!("unknown source: {source}"))),
@@ -138,6 +142,7 @@ pub async fn get_sync_status(
         "writes": {
             "he_manager_enabled": cfg.he_manager_writes_enabled,
             "mangafinder_enabled": cfg.mangafinder_writes_enabled,
+            "docker_enabled": cfg.docker_writes_enabled,
         },
     })))
 }

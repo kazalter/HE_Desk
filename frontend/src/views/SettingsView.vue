@@ -10,8 +10,10 @@ const loading = ref(true)
 const saving = ref(false)
 const testingHe = ref(false)
 const testingMf = ref(false)
+const testingDocker = ref(false)
 const heTestResult = ref<string>('')
 const mfTestResult = ref<string>('')
+const dockerTestResult = ref<string>('')
 
 const form = ref({
   he_manager_url: '',
@@ -23,6 +25,7 @@ const form = ref({
   mangafinder_public_url: '',
   mangafinder_admin_password: '',
   mangafinder_writes_enabled: false,
+  docker_writes_enabled: false,
   webhook_secret: '',
 })
 const meta = ref<PublicSettingsView | null>(null)
@@ -52,6 +55,7 @@ async function loadAll() {
     form.value.mangafinder_public_url = s.mangafinder_public_url
     form.value.mangafinder_admin_password = ''
     form.value.mangafinder_writes_enabled = s.mangafinder_writes_enabled
+    form.value.docker_writes_enabled = s.docker_writes_enabled
     form.value.webhook_secret = ''
 
     syncSources.value = st.sources
@@ -86,26 +90,32 @@ async function saveSettings() {
   }
 }
 
-async function testConn(src: 'he_manager' | 'mangafinder') {
+async function testConn(src: 'he_manager' | 'mangafinder' | 'docker') {
   if (src === 'he_manager') {
     testingHe.value = true
     heTestResult.value = ''
-  } else {
+  } else if (src === 'mangafinder') {
     testingMf.value = true
     mfTestResult.value = ''
+  } else {
+    testingDocker.value = true
+    dockerTestResult.value = ''
   }
   try {
     const res = await api.testSource(src)
     const summary = JSON.stringify(res)
     if (src === 'he_manager') heTestResult.value = summary
-    else mfTestResult.value = summary
+    else if (src === 'mangafinder') mfTestResult.value = summary
+    else dockerTestResult.value = summary
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : '测试失败'
     if (src === 'he_manager') heTestResult.value = msg
-    else mfTestResult.value = msg
+    else if (src === 'mangafinder') mfTestResult.value = msg
+    else dockerTestResult.value = msg
   } finally {
     testingHe.value = false
     testingMf.value = false
+    testingDocker.value = false
   }
 }
 
@@ -250,6 +260,38 @@ async function decideWork(id: number, decision: 'confirm' | 'reject') {
           </div>
         </section>
       </div>
+
+      <!-- Docker & Stacks Control Center Settings -->
+      <section class="paper-card rounded-2xl p-5 space-y-3 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="font-display text-base font-semibold text-[#1f1d19]">Docker &amp; Stacks 控制中心</h2>
+            <p class="text-[#847d72] mt-0.5">
+              Stacks 根目录：<code class="px-1.5 py-0.5 rounded bg-[#f1ede5] text-[#1f1d19]">{{ meta?.stacks_dir || '/opt/stacks' }}</code>
+            </p>
+          </div>
+          <button
+            @click="testConn('docker')"
+            :disabled="testingDocker"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#f1ede5] hover:bg-[#ebe5d9] text-xs font-medium text-[#1f1d19] border border-[#e0d9cb] cursor-pointer"
+          >
+            <TestTube2 class="w-3.5 h-3.5" />
+            <span>{{ testingDocker ? '测试中...' : '测试 Docker 连接' }}</span>
+          </button>
+        </div>
+
+        <label class="flex items-center gap-2.5 p-3 rounded-xl bg-[#fbf2dd]/60 border border-[#e7d09c] cursor-pointer">
+          <input type="checkbox" v-model="form.docker_writes_enabled" class="accent-[#986317]" />
+          <div>
+            <div class="font-semibold text-[#1f1d19]">允许 Docker / Compose 写操作（部署、启停与编辑 YAML）</div>
+            <div class="text-[11px] text-[#544f46]">开启后可在「服务 → Stacks 控制台」与首页执行容器启停、重启、新建/修改编排文件，所有操作均记入审计日志</div>
+          </div>
+        </label>
+
+        <div v-if="dockerTestResult" class="p-3 rounded-xl bg-[#f5f2ea] border border-[#e5dfd3] text-[11px] text-[#3b3730] break-all">
+          {{ dockerTestResult }}
+        </div>
+      </section>
 
       <div class="flex justify-end">
         <button

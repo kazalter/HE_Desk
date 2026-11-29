@@ -36,6 +36,11 @@ const router = createRouter({
       component: () => import('../views/CompletenessView.vue'),
     },
     {
+      path: '/services',
+      name: 'services',
+      component: () => import('../views/ServicesView.vue'),
+    },
+    {
       path: '/tasks',
       name: 'tasks',
       component: () => import('../views/TasksView.vue'),

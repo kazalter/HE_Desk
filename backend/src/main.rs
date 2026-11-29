@@ -15,7 +15,8 @@ use crate::{
     state::AppState,
     sync::SyncCoordinator,
 };
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
+use tokio::sync::Mutex;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 #[tokio::main]
@@ -55,6 +56,8 @@ async fn main() -> anyhow::Result<()> {
         mf,
         sync,
         throttle: Arc::new(LoginThrottle::default()),
+        stack_jobs: Arc::new(Mutex::new(HashMap::new())),
+        cpu_sample: Arc::new(Mutex::new(None)),
     };
 
     let router = api::build_router(state);

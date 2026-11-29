@@ -6,10 +6,10 @@ import {
   CheckCircle2,
   Compass,
   Home,
-  ListTodo,
   LogOut,
   RefreshCw,
   Search,
+  Server,
   Settings,
   ShieldCheck,
   ShieldOff,
@@ -25,20 +25,20 @@ const app = useAppStore()
 const auth = useAuthStore()
 
 const desktopNavItems = [
-  { name: 'home', label: '首页', to: '/', icon: Home },
+  { name: 'home', label: '总览', to: '/', icon: Home },
+  { name: 'services', label: '服务', to: '/services', icon: Server },
   { name: 'authors', label: '作者', to: '/authors', icon: Users },
   { name: 'completeness', label: '完整度', to: '/completeness', icon: CheckCircle2 },
-  { name: 'tasks', label: '任务', to: '/tasks', icon: ListTodo },
   { name: 'feed', label: '动态', to: '/feed', icon: Activity },
   { name: 'ai', label: 'AI', to: '/ai', icon: Sparkles },
 ]
 
 const mobileNavItems = [
-  { name: 'home', label: '首页', to: '/', icon: Home },
+  { name: 'home', label: '总览', to: '/', icon: Home },
+  { name: 'services', label: '服务', to: '/services', icon: Server },
   { name: 'search', label: '搜索', to: '/search', icon: Search },
   { name: 'authors', label: '作者', to: '/authors', icon: Users },
   { name: 'completeness', label: '完整度', to: '/completeness', icon: CheckCircle2 },
-  { name: 'tasks', label: '任务', to: '/tasks', icon: ListTodo },
   { name: 'feed', label: '动态', to: '/feed', icon: Activity },
   { name: 'ai', label: 'AI', to: '/ai', icon: Sparkles },
 ]
@@ -46,7 +46,7 @@ const mobileNavItems = [
 const heSource = computed(() => app.sources.find((s) => s.source === 'he_manager'))
 const mfSource = computed(() => app.sources.find((s) => s.source === 'mangafinder'))
 const anyWriteEnabled = computed(
-  () => app.writes.he_manager_enabled || app.writes.mangafinder_enabled,
+  () => app.writes.he_manager_enabled || app.writes.mangafinder_enabled || app.writes.docker_enabled,
 )
 const hasSourceError = computed(
   () => heSource.value?.status === 'error' || mfSource.value?.status === 'error',
@@ -60,7 +60,11 @@ function statusDotClass(status?: string) {
 }
 
 function isActive(name: string) {
-  return route.name === name || (name === 'authors' && route.name === 'author-detail')
+  return (
+    route.name === name ||
+    (name === 'authors' && route.name === 'author-detail') ||
+    (name === 'services' && route.name === 'tasks')
+  )
 }
 
 async function handleLogout() {

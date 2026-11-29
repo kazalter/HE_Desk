@@ -1,8 +1,14 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Calendar, ExternalLink, Radio, Search, Sparkles, User, X } from 'lucide-vue-next'
-import { api, type SearchResponse } from '../api/client'
+import { Box, Calendar, ExternalLink, Radio, Search, Server, Sparkles, User, X } from 'lucide-vue-next'
+import {
+  api,
+  type NavBookmarkItem,
+  type NavServiceItem,
+  type SearchResponse,
+  type StackSummaryItem,
+} from '../api/client'
 import { useAppStore } from '../stores/app'
 import OwnershipBadge from './OwnershipBadge.vue'
 
@@ -13,12 +19,48 @@ const inputRef = ref<HTMLInputElement | null>(null)
 const query = ref('')
 const loading = ref(false)
 const results = ref<SearchResponse | null>(null)
+const quickServices = ref<NavServiceItem[]>([])
+const quickBookmarks = ref<NavBookmarkItem[]>([])
+const quickStacks = ref<StackSummaryItem[]>([])
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
+
+const matchedQuickItems = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  if (!q) return []
+  const items: Array<{ label: string; sub: string; href?: string; stackName?: string; kind: 'service' | 'bookmark' | 'stack' }> = []
+  for (const s of quickServices.value) {
+    if (s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q)) {
+      items.push({ label: s.name, sub: s.description || s.url, href: s.url, kind: 'service' })
+    }
+  }
+  for (const b of quickBookmarks.value) {
+    if (b.name.toLowerCase().includes(q) || b.abbr.toLowerCase().includes(q)) {
+      items.push({ label: b.name, sub: b.group_name, href: b.url, kind: 'bookmark' })
+    }
+  }
+  for (const st of quickStacks.value) {
+    if (st.name.toLowerCase().includes(q)) {
+      items.push({ label: st.name, sub: `Docker Stack (${st.running_count}/${st.total_count})`, stackName: st.name, kind: 'stack' })
+    }
+  }
+  return items.slice(0, 6)
+})
 
 watch(
   () => app.commandPaletteOpen,
   async (open) => {
     if (open) {
+      if (quickServices.value.length === 0) {
+        void Promise.all([
+          api.servicesList().then((r) => {
+            quickServices.value = r.services
+            quickBookmarks.value = r.bookmarks
+          }).catch(() => {}),
+          api.stacksList().then((r) => {
+            quickStacks.value = r.stacks
+          }).catch(() => {}),
+        ])
+      }
       await nextTick()
       inputRef.value?.focus()
       inputRef.value?.select()
@@ -65,6 +107,10 @@ function goAiAnalysis() {
   close()
   void router.push({ name: 'ai', query: q ? { q } : undefined })
 }
+function openStack(stackName: string) {
+  close()
+  void router.push({ path: '/services', query: { tab: 'stacks', stack: stackName } })
+}
 </script>
 
 <template>
@@ -94,10 +140,44 @@ function goAiAnalysis() {
 
         <div class="max-h-[60vh] overflow-y-auto p-3 space-y-4">
           <div v-if="!query.trim()" class="py-8 text-center text-xs text-[#847d72]">
-            同时检索 HE Manager 馆藏（漫画/视频/图集/音频）与 MangaFinder 作品/作者/新刊信号
+            同时检索自托管服务、Docker Stacks、书签、HE Manager 馆藏与 MangaFinder 资料库
           </div>
 
-          <template v-else-if="results">
+          <div v-if="matchedQuickItems.length" class="space-y-1">
+            <div class="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[#847d72]">
+              快捷服务与 Stacks ({{ matchedQuickItems.length }})
+            </div>
+            <template v-for="(qi, idx) in matchedQuickItems" :key="idx">
+              <button
+                v-if="qi.stackName"
+                @click="openStack(qi.stackName)"
+                class="w-full flex items-center justify-between gap-3 px-3 py-2 rounded-xl hover:bg-[#f1ede5] text-left cursor-pointer"
+              >
+                <span class="flex items-center gap-2 min-w-0">
+                  <Box class="w-4 h-4 text-[#274338] shrink-0" />
+                  <span class="text-sm font-medium text-[#1f1d19] truncate">{{ qi.label }}</span>
+                  <span class="text-xs text-[#847d72] truncate">{{ qi.sub }}</span>
+                </span>
+                <span class="text-xs text-[#274338] font-medium shrink-0">打开 Stack →</span>
+              </button>
+              <a
+                v-else
+                :href="qi.href"
+                target="_blank"
+                @click="close"
+                class="w-full flex items-center justify-between gap-3 px-3 py-2 rounded-xl hover:bg-[#f1ede5] text-left"
+              >
+                <span class="flex items-center gap-2 min-w-0">
+                  <Server class="w-4 h-4 text-[#274338] shrink-0" />
+                  <span class="text-sm font-medium text-[#1f1d19] truncate">{{ qi.label }}</span>
+                  <span class="text-xs text-[#847d72] truncate">{{ qi.sub }}</span>
+                </span>
+                <ExternalLink class="w-3.5 h-3.5 text-[#847d72] shrink-0" />
+              </a>
+            </template>
+          </div>
+
+          <template v-if="query.trim() && results">
             <!-- Authors -->
             <div v-if="results.authors.length">
               <div class="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[#847d72]">
@@ -213,7 +293,7 @@ function goAiAnalysis() {
             </div>
 
             <div
-              v-if="!results.authors.length && !results.works.length && !results.planned.length && !results.signals.length && !loading"
+              v-if="!matchedQuickItems.length && !results.authors.length && !results.works.length && !results.planned.length && !results.signals.length && !loading"
               class="py-8 text-center text-xs text-[#847d72]"
             >
               没有找到匹配结果

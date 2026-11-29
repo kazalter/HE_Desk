@@ -12,6 +12,7 @@ services:
       HEDESK_BIND: "0.0.0.0:8020"
       HEDESK_DATA_DIR: "/app/data"
       HEDESK_STATIC_DIR: "/app/static"
+      HEDESK_STACKS_DIR: "/opt/stacks"
       HEDESK_COOKIE_SECURE: "${HEDESK_COOKIE_SECURE:-false}"
       HEDESK_ADMIN_USERNAME: "${HEDESK_ADMIN_USERNAME:-admin}"
       HEDESK_ADMIN_PASSWORD: "${HEDESK_ADMIN_PASSWORD:-}"
@@ -26,9 +27,12 @@ services:
       TZ: "${TZ:-Asia/Shanghai}"
     volumes:
       - ./data:/app/data
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${HEDESK_STACKS_DIR:-/opt/stacks}:/opt/stacks
     networks:
       - default
       - he_network
+      - npm_network
     healthcheck:
       test: ["CMD", "curl", "-sf", "http://127.0.0.1:8020/api/v1/health"]
       interval: 30s
@@ -40,3 +44,6 @@ networks:
   he_network:
     external: true
     name: ${HEDESK_HE_NETWORK:-he-manager_default}
+  npm_network:
+    external: true
+    name: ${HEDESK_NPM_NETWORK:-nginx-proxy-manager_default}

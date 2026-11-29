@@ -15,6 +15,7 @@ export const useAppStore = defineStore('app', {
     writes: {
       he_manager_enabled: false,
       mangafinder_enabled: false,
+      docker_enabled: false,
     },
     toasts: [] as ToastItem[],
     sseConnected: false,
@@ -33,7 +34,11 @@ export const useAppStore = defineStore('app', {
       try {
         const res = await api.syncStatus()
         this.sources = res.sources
-        this.writes = res.writes
+        this.writes = {
+          he_manager_enabled: res.writes.he_manager_enabled,
+          mangafinder_enabled: res.writes.mangafinder_enabled,
+          docker_enabled: Boolean(res.writes.docker_enabled),
+        }
       } catch {
         // ignore background poll failures
       }

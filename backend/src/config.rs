@@ -8,6 +8,7 @@ pub struct AppConfig {
     pub bind: String,
     pub data_dir: PathBuf,
     pub static_dir: PathBuf,
+    pub stacks_dir: PathBuf,
     pub cookie_secure: bool,
     pub admin_username: String,
     pub admin_password: Option<String>,
@@ -25,6 +26,7 @@ impl AppConfig {
     pub fn from_env() -> Self {
         let data_dir = PathBuf::from(env_or("HEDESK_DATA_DIR", "./data"));
         let static_dir = PathBuf::from(env_or("HEDESK_STATIC_DIR", "../frontend/dist"));
+        let stacks_dir = PathBuf::from(env_or("HEDESK_STACKS_DIR", "/opt/stacks"));
         let cookie_secure = matches!(
             std::env::var("HEDESK_COOKIE_SECURE").ok().as_deref(),
             Some("1") | Some("true") | Some("TRUE")
@@ -38,6 +40,7 @@ impl AppConfig {
             bind: env_or("HEDESK_BIND", "0.0.0.0:8020"),
             data_dir,
             static_dir,
+            stacks_dir,
             cookie_secure,
             admin_username: env_or("HEDESK_ADMIN_USERNAME", "admin"),
             admin_password,
@@ -84,6 +87,7 @@ pub struct RuntimeSettings {
     pub mangafinder_public_url: String,
     pub mangafinder_admin_password: String,
     pub mangafinder_writes_enabled: bool,
+    pub docker_writes_enabled: bool,
     pub webhook_secret: String,
 }
 
@@ -98,11 +102,13 @@ pub struct PublicSettingsView {
     pub mangafinder_public_url: String,
     pub mangafinder_admin_password_set: bool,
     pub mangafinder_writes_enabled: bool,
+    pub docker_writes_enabled: bool,
+    pub stacks_dir: String,
     pub webhook_secret_set: bool,
 }
 
 impl RuntimeSettings {
-    pub fn to_public(&self) -> PublicSettingsView {
+    pub fn to_public(&self, app_cfg: &AppConfig) -> PublicSettingsView {
         PublicSettingsView {
             he_manager_url: self.he_manager_url.clone(),
             he_manager_public_url: self.he_manager_public_url.clone(),
@@ -113,6 +119,8 @@ impl RuntimeSettings {
             mangafinder_public_url: self.mangafinder_public_url.clone(),
             mangafinder_admin_password_set: !self.mangafinder_admin_password.is_empty(),
             mangafinder_writes_enabled: self.mangafinder_writes_enabled,
+            docker_writes_enabled: self.docker_writes_enabled,
+            stacks_dir: app_cfg.stacks_dir.to_string_lossy().to_string(),
             webhook_secret_set: !self.webhook_secret.is_empty(),
         }
     }
@@ -131,6 +139,7 @@ pub struct UpdateSettingsPayload {
     pub mangafinder_admin_password: Option<String>,
     pub clear_mangafinder_admin_password: Option<bool>,
     pub mangafinder_writes_enabled: Option<bool>,
+    pub docker_writes_enabled: Option<bool>,
     pub webhook_secret: Option<String>,
     pub clear_webhook_secret: Option<bool>,
 }
@@ -188,6 +197,7 @@ pub async fn load_runtime_settings(
             &cfg.default_mangafinder_admin_password,
         ),
         mangafinder_writes_enabled: get_bool("mangafinder_writes_enabled", false),
+        docker_writes_enabled: get_bool("docker_writes_enabled", false),
         webhook_secret: get_secret("webhook_secret", &cfg.default_webhook_secret),
     })
 }
@@ -235,6 +245,9 @@ pub async fn save_runtime_settings(
     if let Some(v) = payload.mangafinder_writes_enabled {
         current.mangafinder_writes_enabled = v;
     }
+    if let Some(v) = payload.docker_writes_enabled {
+        current.docker_writes_enabled = v;
+    }
 
     if payload.clear_webhook_secret.unwrap_or(false) {
         current.webhook_secret.clear();
@@ -263,6 +276,10 @@ pub async fn save_runtime_settings(
         (
             "mangafinder_writes_enabled",
             if current.mangafinder_writes_enabled { "true" } else { "false" },
+        ),
+        (
+            "docker_writes_enabled",
+            if current.docker_writes_enabled { "true" } else { "false" },
         ),
         ("webhook_secret", current.webhook_secret.as_str()),
     ];

@@ -530,7 +530,131 @@ export interface PublicSettingsView {
   mangafinder_public_url: string
   mangafinder_admin_password_set: boolean
   mangafinder_writes_enabled: boolean
+  docker_writes_enabled: boolean
+  stacks_dir: string
   webhook_secret_set: boolean
+}
+
+export interface SystemMetricsResponse {
+  cpu_percent: number
+  memory: {
+    total_bytes: number
+    used_bytes: number
+    available_bytes: number
+    percent: number
+  }
+  disk: {
+    total_bytes: number
+    used_bytes: number
+    available_bytes: number
+    percent: number
+  }
+  uptime_seconds: number
+  loadavg: string
+  docker: {
+    available: boolean
+    total: number
+    running: number
+    healthy: number
+    unhealthy: number
+    stopped: number
+    alerts: Array<{
+      id: string
+      name: string
+      stack: string | null
+      state: string
+      status: string
+      severity: 'error' | 'warn'
+    }>
+  }
+}
+
+export interface NavServiceItem {
+  id: number
+  name: string
+  group_name: string
+  url: string
+  description: string
+  icon: string
+  ping_url: string | null
+  linked_stack: string | null
+  linked_container: string | null
+  pinned: boolean
+  sort_order: number
+  live_status: 'running' | 'stopped' | 'unhealthy' | 'unknown' | string
+  container_id: string | null
+  container_status_text: string | null
+}
+
+export interface NavBookmarkItem {
+  id: number
+  name: string
+  group_name: string
+  abbr: string
+  url: string
+  sort_order: number
+}
+
+export interface DockerContainerItem {
+  id: string
+  name: string
+  image: string
+  state: string
+  status: string
+  ports: string
+  project: string | null
+  service: string | null
+  created_at: string
+}
+
+export interface StackSummaryItem {
+  name: string
+  compose_filename: string | null
+  has_env: boolean
+  status: 'active' | 'partial' | 'inactive' | 'empty' | string
+  running_count: number
+  total_count: number
+  is_self: boolean
+  containers: DockerContainerItem[]
+}
+
+export interface StackDetailResponse {
+  name: string
+  compose_filename: string | null
+  compose_content: string
+  env_content: string
+  has_env: boolean
+  status: string
+  is_self: boolean
+  containers: DockerContainerItem[]
+}
+
+export interface StackJob {
+  id: string
+  stack_name: string
+  action: string
+  status: 'running' | 'ok' | 'error' | string
+  output: string
+  exit_code: number | null
+  started_at: string
+  finished_at: string | null
+}
+
+export interface StackRevisionItem {
+  id: number
+  compose_filename: string
+  compose_content: string
+  env_content: string
+  actor_username: string
+  note: string
+  created_at: string
+}
+
+export interface DockerStatItem {
+  cpu: string
+  mem_usage: string
+  mem_perc: string
+  net_io: string
 }
 
 export interface SuggestionsResponse {
@@ -864,13 +988,13 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
-  testSource: (source: 'he_manager' | 'mangafinder') =>
+  testSource: (source: 'he_manager' | 'mangafinder' | 'docker') =>
     request<Record<string, unknown>>(`/settings/test/${source}`, { method: 'POST' }),
   syncStatus: () =>
     request<{
       sources: SourceSyncState[]
       counts: Record<string, number>
-      writes: { he_manager_enabled: boolean; mangafinder_enabled: boolean }
+      writes: { he_manager_enabled: boolean; mangafinder_enabled: boolean; docker_enabled?: boolean }
     }>('/sync/status'),
   triggerSync: (tier: 'tier1' | 'tier2' | 'tier3' | 'all', wait = false) =>
     request(`/sync/trigger${wait ? '?wait=true' : ''}`, {
@@ -948,4 +1072,61 @@ export const api = {
       `/ai/mangafinder/proposals/${encodeURIComponent(id)}/confirm`,
       { method: 'POST' },
     ),
+
+  systemMetrics: () => request<SystemMetricsResponse>('/system/metrics'),
+  servicesList: () => request<{ services: NavServiceItem[]; bookmarks: NavBookmarkItem[] }>('/services'),
+  createService: (payload: Partial<NavServiceItem>) =>
+    request<{ id: number; ok: boolean }>('/services', { method: 'POST', body: JSON.stringify(payload) }),
+  updateService: (id: number, payload: Partial<NavServiceItem>) =>
+    request<{ ok: boolean }>(`/services/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  deleteService: (id: number) =>
+    request<{ ok: boolean }>(`/services/${id}`, { method: 'DELETE' }),
+  probeServices: () =>
+    request<{ results: Record<string, { ok: boolean; status: number | null; latency_ms: number; error?: string }> }>('/services/probe', { method: 'POST' }),
+  createBookmark: (payload: { name: string; group_name: string; abbr?: string; url: string; sort_order?: number }) =>
+    request<{ id: number; ok: boolean }>('/bookmarks', { method: 'POST', body: JSON.stringify(payload) }),
+  deleteBookmark: (id: number) =>
+    request<{ ok: boolean }>(`/bookmarks/${id}`, { method: 'DELETE' }),
+
+  stacksList: () =>
+    request<{
+      stacks_dir: string
+      docker_writes_enabled: boolean
+      stacks: StackSummaryItem[]
+      unmanaged_containers: DockerContainerItem[]
+    }>('/stacks'),
+  stackDetail: (name: string) =>
+    request<StackDetailResponse>(`/stacks/${encodeURIComponent(name)}`),
+  createStack: (payload: { name: string; compose_filename?: string; compose_content: string; env_content?: string; deploy?: boolean }) =>
+    request<{ ok: boolean; name: string; job_id: string | null }>('/stacks', { method: 'POST', body: JSON.stringify(payload) }),
+  saveStack: (name: string, payload: { compose_content: string; env_content?: string; note?: string; deploy?: boolean }) =>
+    request<{ saved: boolean; job_id: string | null }>(`/stacks/${encodeURIComponent(name)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  stackRevisions: (name: string) =>
+    request<{ revisions: StackRevisionItem[] }>(`/stacks/${encodeURIComponent(name)}/revisions`),
+  rollbackStack: (name: string, revId: number) =>
+    request<{ ok: boolean }>(`/stacks/${encodeURIComponent(name)}/rollback/${revId}`, { method: 'POST' }),
+  stackAction: (name: string, action: 'up' | 'up_build' | 'down' | 'restart' | 'pull' | 'stop' | 'start') =>
+    request<{ job_id: string }>(`/stacks/${encodeURIComponent(name)}/action`, {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    }),
+  stackJob: (jobId: string) => request<StackJob>(`/stacks/jobs/${encodeURIComponent(jobId)}`),
+  stackLogs: (name: string, tail = 200, service?: string) => {
+    const qs = new URLSearchParams({ tail: String(tail) })
+    if (service) qs.set('service', service)
+    return request<{ logs: string }>(`/stacks/${encodeURIComponent(name)}/logs?${qs.toString()}`)
+  },
+  deleteStack: (name: string, confirmName: string, removeFiles = false) =>
+    request<{ ok: boolean }>(`/stacks/${encodeURIComponent(name)}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ confirm_name: confirmName, remove_files: removeFiles }),
+    }),
+  containerAction: (id: string, action: 'start' | 'stop' | 'restart') =>
+    request<{ ok: boolean }>(`/docker/containers/${encodeURIComponent(id)}/${action}`, { method: 'POST' }),
+  containerLogs: (id: string, tail = 200) =>
+    request<{ logs: string }>(`/docker/containers/${encodeURIComponent(id)}/logs?tail=${tail}`),
+  dockerStats: () => request<{ stats: Record<string, DockerStatItem> }>('/docker/stats'),
 }

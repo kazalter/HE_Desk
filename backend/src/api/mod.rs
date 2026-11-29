@@ -3,12 +3,14 @@ pub mod ai;
 pub mod auth;
 pub mod authors;
 pub mod completeness;
+pub mod control;
 pub mod feed;
 pub mod home;
 pub mod links;
 pub mod proxy;
 pub mod search;
 pub mod settings;
+pub mod stacks;
 pub mod tasks;
 
 use crate::state::AppState;
@@ -56,6 +58,23 @@ pub fn build_router(state: AppState) -> Router {
         .route("/ai/he-manager/proposals/{id}/reject", post(ai::he_reject_proposal))
         .route("/ai/mangafinder/chat", post(ai::mf_assistant_chat))
         .route("/ai/mangafinder/proposals/{id}/confirm", post(ai::mf_confirm_proposal))
+        // Master Control: System Metrics, Service Launcher & Custom Stacks Manager
+        .route("/system/metrics", get(control::get_system_metrics))
+        .route("/services", get(control::list_services).post(control::create_service))
+        .route("/services/{id}", axum::routing::put(control::update_service).delete(control::delete_service))
+        .route("/services/probe", post(control::probe_services))
+        .route("/bookmarks", post(control::create_bookmark))
+        .route("/bookmarks/{id}", delete(control::delete_bookmark))
+        .route("/stacks", get(stacks::list_stacks).post(stacks::create_stack))
+        .route("/stacks/jobs/{job_id}", get(stacks::get_stack_job))
+        .route("/stacks/{name}", get(stacks::get_stack_detail).put(stacks::save_stack).delete(stacks::delete_stack))
+        .route("/stacks/{name}/revisions", get(stacks::list_stack_revisions))
+        .route("/stacks/{name}/rollback/{rev_id}", post(stacks::rollback_stack_revision))
+        .route("/stacks/{name}/action", post(stacks::run_stack_action))
+        .route("/stacks/{name}/logs", get(stacks::get_stack_logs))
+        .route("/docker/containers/{id}/{action}", post(stacks::container_action))
+        .route("/docker/containers/{id}/logs", get(stacks::container_logs))
+        .route("/docker/stats", get(stacks::docker_stats))
         // Identity Links & Evidence
         .route("/links/suggestions", get(links::list_suggestions))
         .route("/links/he-creators", get(links::list_he_creators_picker))
